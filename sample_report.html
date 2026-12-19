@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Feed quality replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f3f1ec;--panel:#fbfaf7;--ink:#17201c;--mute:#5d6a63;--line:#d8d4c9;--low:#c9a227;--medium:#e0701f;--high:#c3262e;--ok:#2f7d5b;--accent:#0b5c8a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121816;--panel:#1a2320;--ink:#e8ece9;--mute:#97a59d;--line:#2d3a35;--low:#d9b73e;--medium:#f08a3c;--high:#ee5a5f;--ok:#58b98c;--accent:#5db4e6;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif}
+header{padding:28px clamp(16px,4vw,48px) 8px}
+h1{font-size:28px;font-weight:700;letter-spacing:-.01em;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0;max-width:72ch}
+main{padding:12px clamp(16px,4vw,48px) 48px;display:grid;gap:20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 36px}
+.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mute);font-size:13px}
+.pulse{display:flex;align-items:flex-end;gap:1px;height:84px;border-bottom:1px solid var(--line)}
+.pulse div{flex:1;display:flex;flex-direction:column-reverse;min-width:1px}
+.pulse i{display:block}
+.axis{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+select,input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.board{display:grid;grid-template-columns:minmax(150px,300px) 1fr;gap:0}
+.row{display:contents;cursor:pointer}
+.row>*{border-top:1px solid var(--line);padding:5px 0;min-height:30px}
+.lab{padding-right:10px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab small{color:var(--mute);display:block;font-size:11px}
+.track{position:relative;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 1px),var(--line) calc(10% - 1px),var(--line) 10%)}
+.bar{position:absolute;top:8px;height:14px;border-radius:2px;min-width:3px}
+.row:hover>*,.row.sel>*{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.sev1{background:var(--low)}.sev2{background:var(--medium)}.sev3{background:var(--high)}
+.tag{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+#detail h3{margin:0 0 4px;font-size:15px}
+#detail pre{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px;overflow:auto;font-size:12px}
+.rules{columns:2 340px;gap:28px;margin:0;padding:0;list-style:none;font-size:13px}
+.rules li{break-inside:avoid;margin-bottom:8px}.rules b{display:block}.rules span{color:var(--mute)}
+.empty{color:var(--mute);padding:12px 0}
+</style></head><body>
+<header><h1>Feed quality replay</h1>
+<p class="sub" id="sub"></p></header>
+<main>
+<section><div class="kpis" id="kpis"></div></section>
+<section><h2>Contradictions per snapshot</h2><div class="pulse" id="pulse"></div><div class="axis" id="axis"></div></section>
+<section><h2>Episodes</h2>
+<div class="filters">
+<select id="fsev" aria-label="Severity"><option value="0">All severities</option><option value="3">High</option><option value="2">Medium and up</option><option value="1">Low and up</option></select>
+<select id="frule" aria-label="Rule"><option value="">All rules</option></select>
+<input id="fq" type="search" placeholder="Filter by route, trip, stop or alert id" size="34" aria-label="Search"></div>
+<div class="board" id="board"></div>
+<div class="axis" style="margin-left:min(300px,40%)" id="axis2"></div></section>
+<section id="detail"><h2>Selected episode</h2><div class="empty">Select an episode to see what the feeds said.</div></section>
+<section><h2>What each rule checks</h2><ul class="rules" id="rules"></ul></section>
+</main>
+<script>
+const D={"meta":{"snapshots":45,"start":1797667200,"end":1797669840,"step_s":60,"clean_snapshots":0},"rules":{"ALERT_VS_ACTIVE_SERVICE":"Alert says service is suspended or a stop is bypassed, but trip updates still predict service there.","ALERT_DELAY_VS_ON_TIME":"Alert announces significant delays, but predicted delays are small.","UNANNOUNCED_DELAYS":"Trips on a route are badly delayed but no active alert covers the route.","CANCELLATION_WITHOUT_ALERT":"Trips are canceled in trip updates but no active alert mentions the route or trip.","CANCELED_BUT_VEHICLE_REPORTING":"A trip is canceled in trip updates but a vehicle still reports on it.","DUPLICATE_TRIP_CONFLICT":"The same trip appears in several trip updates with conflicting content.","TIME_ORDER_VIOLATION":"Predicted stop times inside one trip update go backwards in time.","DELAY_FIELD_MISMATCH":"Trip-level delay disagrees with the stop-level delays of the same update.","UNKNOWN_REFERENCE":"Feed references trips, routes or stops that do not exist in GTFS static.","EXPIRED_ALERT_STILL_PUBLISHED":"Alert's active period has ended but it is still in the feed.","ALERT_TEXT_VS_EFFECT":"Alert wording contradicts its machine-readable effect.","ALERT_VS_ALERT":"Two active alerts on the same route/stop/trip say opposite things."},"series":[{"ts":1797667200,"low":0,"medium":1,"high":0,"alerts":1,"trip_updates":6,"vehicles":6},{"ts":1797667260,"low":0,"medium":1,"high":0,"alerts":1,"trip_updates":6,"vehicles":6},{"ts":1797667320,"low":0,"medium":1,"high":0,"alerts":1,"trip_updates":6,"vehicles":6},{"ts":1797667380,"low":0,"medium":1,"high":0,"alerts":1,"trip_updates":6,"vehicles":6},{"ts":1797667440,"low":0,"medium":1,"high":0,"alerts":1,"trip_updates":6,"vehicles":6},{"ts":1797667500,"low":0,"medium":1,"high":0,"alerts":2,"trip_updates":6,"vehicles":6},{"ts":1797667560,"low":0,"medium":1,"high":0,"alerts":2,"trip_updates":6,"vehicles":6},{"ts":1797667620,"low":0,"medium":1,"high":0,"alerts":2,"trip_updates":6,"vehicles":6},{"ts":1797667680,"low":0,"medium":2,"high":0,"alerts":3,"trip_updates":6,"vehicles":6},{"ts":1797667740,"low":0,"medium":2,"high":0,"alerts":3,"trip_updates":6,"vehicles":6},{"ts":1797667800,"low":0,"medium":2,"high":1,"alerts":4,"trip_updates":9,"vehicles":9},{"ts":1797667860,"low":0,"medium":2,"high":1,"alerts":4,"trip_updates":9,"vehicles":9},{"ts":1797667920,"low":0,"medium":4,"high":1,"alerts":5,"trip_updates":10,"vehicles":9},{"ts":1797667980,"low":0,"medium":4,"high":1,"alerts":5,"trip_updates":10,"vehicles":9},{"ts":1797668040,"low":0,"medium":4,"high":1,"alerts":5,"trip_updates":10,"vehicles":9},{"ts":1797668100,"low":0,"medium":5,"high":1,"alerts":5,"trip_updates":10,"vehicles":6},{"ts":1797668160,"low":0,"medium":5,"high":1,"alerts":5,"trip_updates":10,"vehicles":6},{"ts":1797668220,"low":0,"medium":5,"high":1,"alerts":5,"trip_updates":10,"vehicles":6},{"ts":1797668280,"low":1,"medium":4,"high":1,"alerts":5,"trip_updates":10,"vehicles":6},{"ts":1797668340,"low":1,"medium":4,"high":1,"alerts":5,"trip_updates":10,"vehicles":6},{"ts":1797668400,"low":1,"medium":4,"high":2,"alerts":5,"trip_updates":13,"vehicles":8},{"ts":1797668460,"low":1,"medium":4,"high":2,"alerts":5,"trip_updates":13,"vehicles":8},{"ts":1797668520,"low":1,"medium":4,"high":2,"alerts":5,"trip_updates":12,"vehicles":8},{"ts":1797668580,"low":1,"medium":3,"high":2,"alerts":4,"trip_updates":12,"vehicles":8},{"ts":1797668640,"low":1,"medium":3,"high":2,"alerts":4,"trip_updates":12,"vehicles":8},{"ts":1797668700,"low":1,"medium":3,"high":1,"alerts":4,"trip_updates":12,"vehicles":4},{"ts":1797668760,"low":2,"medium":4,"high":1,"alerts":3,"trip_updates":10,"vehicles":3},{"ts":1797668820,"low":2,"medium":4,"high":1,"alerts":3,"trip_updates":10,"vehicles":3},{"ts":1797668880,"low":2,"medium":4,"high":1,"alerts":3,"trip_updates":10,"vehicles":3},{"ts":1797668940,"low":2,"medium":4,"high":1,"alerts":3,"trip_updates":10,"vehicles":3},{"ts":1797669000,"low":2,"medium":3,"high":2,"alerts":3,"trip_updates":14,"vehicles":8},{"ts":1797669060,"low":2,"medium":2,"high":2,"alerts":2,"trip_updates":14,"vehicles":8},{"ts":1797669120,"low":2,"medium":2,"high":3,"alerts":3,"trip_updates":13,"vehicles":7},{"ts":1797669180,"low":2,"medium":2,"high":3,"alerts":3,"trip_updates":13,"vehicles":7},{"ts":1797669240,"low":2,"medium":2,"high":3,"alerts":3,"trip_updates":13,"vehicles":7},{"ts":1797669300,"low":2,"medium":2,"high":3,"alerts":3,"trip_updates":13,"vehicles":7},{"ts":1797669360,"low":2,"medium":2,"high":3,"alerts":2,"trip_updates":11,"vehicles":9},{"ts":1797669420,"low":2,"medium":2,"high":3,"alerts":2,"trip_updates":11,"vehicles":9},{"ts":1797669480,"low":2,"medium":2,"high":3,"alerts":2,"trip_updates":11,"vehicles":9},{"ts":1797669540,"low":2,"medium":2,"high":3,"alerts":2,"trip_updates":11,"vehicles":9},{"ts":1797669600,"low":1,"medium":2,"high":1,"alerts":2,"trip_updates":13,"vehicles":12},{"ts":1797669660,"low":0,"medium":2,"high":1,"alerts":1,"trip_updates":13,"vehicles":12},{"ts":1797669720,"low":0,"medium":2,"high":1,"alerts":1,"trip_updates":12,"vehicles":11},{"ts":1797669780,"low":0,"medium":2,"high":1,"alerts":1,"trip_updates":12,"vehicles":11},{"ts":1797669840,"low":0,"medium":2,"high":1,"alerts":1,"trip_updates":12,"vehicles":11}],"episodes":[{"id":1,"key":"TIME_ORDER_VIOLATION|R2_T1","rule":"TIME_ORDER_VIOLATION","severity":2,"first_ts":1797667200,"last_ts":1797667740,"snapshots":10,"title":"Trip R2_T1 has non-monotonic predictions","detail":"S4 arrives 230s before S3 departs","entities":["trip:R2_T1"],"evidence":{"problems":["S4 arrives 230s before S3 departs"]},"severity_name":"medium","duration_s":600},{"id":2,"key":"ALERT_TEXT_VS_EFFECT|A-103","rule":"ALERT_TEXT_VS_EFFECT","severity":2,"first_ts":1797667680,"last_ts":1797669000,"snapshots":23,"title":"Alert A-103: text implies disruption, effect is NO_EFFECT","detail":"\u201cService suspended at Stop 6 for cleaning\u201d","entities":["stop:S6"],"evidence":{"alert":"A-103","effect":"NO_EFFECT"},"severity_name":"medium","duration_s":1380},{"id":3,"key":"ALERT_VS_ACTIVE_SERVICE|A-100|route:R2","rule":"ALERT_VS_ACTIVE_SERVICE","severity":3,"first_ts":1797667800,"last_ts":1797668640,"snapshots":15,"title":"Alert A-100 (NO_SERVICE) vs 4 live trip(s)","detail":"\u201cRoute R2 suspended: track fault\u201d covers route:R2, yet 4 trip update(s) predict service.","entities":["route:R2"],"evidence":{"alert":"A-100","effect":"NO_SERVICE","trips":["R2_T0","R2_T1","R2_T2"],"count":3},"severity_name":"high","duration_s":900},{"id":4,"key":"ALERT_DELAY_VS_ON_TIME|A-101|route:R1","rule":"ALERT_DELAY_VS_ON_TIME","severity":2,"first_ts":1797667800,"last_ts":1797668220,"snapshots":8,"title":"Alert A-101 warns of delays; median delay is 37s","detail":"\u201cHeavy delays on Route R1\u201d covers route:R1 but 4 trips run a median 37s late.","entities":["route:R1"],"evidence":{"alert":"A-101","median_delay_s":63,"sample":3},"severity_name":"medium","duration_s":480},{"id":5,"key":"UNKNOWN_REFERENCE|trip","rule":"UNKNOWN_REFERENCE","severity":2,"first_ts":1797667920,"last_ts":1797669840,"snapshots":33,"title":"1 unknown trip id(s) in realtime feed","detail":"Not found in GTFS static: GHOST_T1","entities":["trip:GHOST_T1"],"evidence":{"ids":["GHOST_T1"],"count":1},"severity_name":"medium","duration_s":1980},{"id":6,"key":"ALERT_VS_ALERT|A-100|A-105","rule":"ALERT_VS_ALERT","severity":2,"first_ts":1797667920,"last_ts":1797668520,"snapshots":11,"title":"Alerts A-100 and A-105 conflict","detail":"NO_SERVICE vs ADDITIONAL_SERVICE on route:R2.","entities":["route:R2"],"evidence":{"alerts":["A-100","A-105"],"effects":["NO_SERVICE","ADDITIONAL_SERVICE"]},"severity_name":"medium","duration_s":660},{"id":7,"key":"CANCELLATION_WITHOUT_ALERT|R3","rule":"CANCELLATION_WITHOUT_ALERT","severity":2,"first_ts":1797668100,"last_ts":1797668940,"snapshots":15,"title":"3 canceled trip(s) on route R3 with no alert","detail":"Riders reading alerts get no explanation for these cancellations.","entities":["route:R3"],"evidence":{"trips":["R3_T0","R3_T1","R3_T2"],"count":3},"severity_name":"medium","duration_s":900},{"id":8,"key":"EXPIRED_ALERT_STILL_PUBLISHED|A-102","rule":"EXPIRED_ALERT_STILL_PUBLISHED","severity":1,"first_ts":1797668280,"last_ts":1797669600,"snapshots":23,"title":"Alert A-102 expired 1680s ago","detail":"\u201cRoute R3 weekend timetable\u201d is still published.","entities":["route:R3"],"evidence":{"alert":"A-102","overdue_s":360},"severity_name":"low","duration_s":1380},{"id":9,"key":"CANCELED_BUT_VEHICLE_REPORTING|R1_T2","rule":"CANCELED_BUT_VEHICLE_REPORTING","severity":3,"first_ts":1797668400,"last_ts":1797668940,"snapshots":10,"title":"Trip R1_T2 canceled but vehicle bus-R1_T2 is reporting","detail":"Vehicle bus-R1_T2 reported 0s ago at stop S3.","entities":["trip:R1_T2"],"evidence":{"vehicle":"bus-R1_T2","stop":"S1"},"severity_name":"high","duration_s":600},{"id":10,"key":"UNANNOUNCED_DELAYS|R1","rule":"UNANNOUNCED_DELAYS","severity":2,"first_ts":1797668760,"last_ts":1797669840,"snapshots":19,"title":"Route R1 median delay 937s with no alert","detail":"5 trips on route R1 are a median 937s late; no alert covers the route.","entities":["route:R1"],"evidence":{"median_delay_s":988,"sample":3},"severity_name":"medium","duration_s":1140},{"id":11,"key":"CANCELLATION_WITHOUT_ALERT|R1","rule":"CANCELLATION_WITHOUT_ALERT","severity":1,"first_ts":1797668760,"last_ts":1797669540,"snapshots":14,"title":"1 canceled trip(s) on route R1 with no alert","detail":"Riders reading alerts get no explanation for these cancellations.","entities":["route:R1"],"evidence":{"trips":["R1_T2"],"count":1},"severity_name":"low","duration_s":840},{"id":12,"key":"CANCELED_BUT_VEHICLE_REPORTING|R1_T4","rule":"CANCELED_BUT_VEHICLE_REPORTING","severity":3,"first_ts":1797669000,"last_ts":1797669540,"snapshots":10,"title":"Trip R1_T4 canceled but vehicle bus-R1_T4 is reporting","detail":"Vehicle bus-R1_T4 reported 0s ago at stop S1.","entities":["trip:R1_T4"],"evidence":{"vehicle":"bus-R1_T4","stop":"S1"},"severity_name":"high","duration_s":600},{"id":13,"key":"DUPLICATE_TRIP_CONFLICT|R1_T4","rule":"DUPLICATE_TRIP_CONFLICT","severity":3,"first_ts":1797669000,"last_ts":1797669540,"snapshots":10,"title":"Trip R1_T4 published 2\u00d7 with conflicting data","detail":"Relationships: ['CANCELED', 'SCHEDULED']; delays: [965].","entities":["trip:R1_T4"],"evidence":{"relationships":["CANCELED","SCHEDULED"],"delays":[926]},"severity_name":"high","duration_s":600},{"id":14,"key":"ALERT_VS_ACTIVE_SERVICE|A-104|stop:S1","rule":"ALERT_VS_ACTIVE_SERVICE","severity":3,"first_ts":1797669120,"last_ts":1797669840,"snapshots":13,"title":"Alert A-104 (NO_SERVICE) vs 4 live trip(s)","detail":"\u201cStop 1 closed\u201d covers stop:S1, yet 4 trip update(s) predict service.","entities":["stop:S1"],"evidence":{"alert":"A-104","effect":"NO_SERVICE","trips":["R1_T2","R1_T3","R1_T4","R3_T3","R3_T4"],"count":5},"severity_name":"high","duration_s":780}]};
+const $=id=>document.getElementById(id), S=["","low","medium","high"];
+const hm=t=>new Date(t*1000).toISOString().slice(11,19), dur=s=>s>=3600?(s/3600).toFixed(1)+" h":s>=60?Math.round(s/60)+" min":s+" s";
+const m=D.meta, t0=m.start, span=Math.max(1,m.end-m.start+m.step_s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hi=D.episodes.filter(e=>e.severity===3).length;
+const longest=D.episodes.slice().sort((a,b)=>b.duration_s-a.duration_s)[0];
+$("sub").textContent=`${m.snapshots} snapshots, ${hm(m.start)} to ${hm(m.end)} UTC, one every ${m.step_s} s. An episode is a contradiction that stays visible across consecutive snapshots.`;
+$("kpis").innerHTML=[[D.episodes.length,"episodes"],[hi,"high severity"],[Math.round(100*m.clean_snapshots/Math.max(1,m.snapshots))+"%","snapshots with no contradiction"],[longest?dur(longest.duration_s):"none","longest episode"]]
+ .map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+const peak=Math.max(1,...D.series.map(s=>s.low+s.medium+s.high));
+$("pulse").innerHTML=D.series.map(s=>`<div title="${hm(s.ts)}: ${s.high} high, ${s.medium} medium, ${s.low} low">`+
+ [["low","sev1"],["medium","sev2"],["high","sev3"]].map(([k,c])=>`<i class="${c}" style="height:${s[k]/peak*100}%"></i>`).join("")+`</div>`).join("");
+const ticks=[0,.25,.5,.75,1].map(f=>`<span>${hm(Math.round(t0+f*span))}</span>`).join("");
+$("axis").innerHTML=ticks;$("axis2").innerHTML=ticks;
+Object.keys(D.rules).forEach(r=>$("frule").insertAdjacentHTML("beforeend",`<option>${r}</option>`));
+$("rules").innerHTML=Object.entries(D.rules).map(([k,v])=>`<li><b>${k}</b><span>${esc(v)}</span></li>`).join("");
+let sel=null;
+function draw(){
+ const sv=+$("fsev").value, ru=$("frule").value, q=$("fq").value.toLowerCase();
+ const rows=D.episodes.filter(e=>(!sv||e.severity>=sv)&&(!ru||e.rule===ru)&&(!q||JSON.stringify([e.entities,e.evidence,e.title,e.key]).toLowerCase().includes(q)))
+  .sort((a,b)=>a.rule.localeCompare(b.rule)||a.first_ts-b.first_ts);
+ $("board").innerHTML=rows.length?rows.map(e=>{
+  const l=(e.first_ts-t0)/span*100, w=e.duration_s/span*100;
+  return `<div class="row${sel===e.id?" sel":""}" data-id="${e.id}" tabindex="0" role="button" aria-label="${esc(e.title)}">
+   <div class="lab"><span class="tag sev${e.severity}"></span>${esc(e.rule)}<small>${esc(e.entities.join(", "))}</small></div>
+   <div class="track"><div class="bar sev${e.severity}" style="left:${l}%;width:${w}%" title="${hm(e.first_ts)} for ${dur(e.duration_s)}"></div></div></div>`}).join(""):`<div class="empty" style="grid-column:1/-1">No episodes match these filters.</div>`;
+}
+function show(id){
+ sel=id;const e=D.episodes.find(x=>x.id===id);draw();
+ $("detail").innerHTML=`<h2>Selected episode</h2><h3><span class="tag sev${e.severity}"></span>${esc(e.title)}</h3>
+ <p>${esc(e.detail)}</p><p class="sub">${esc(e.rule)}, ${S[e.severity]} severity. First seen ${hm(e.first_ts)}, last seen ${hm(e.last_ts)} UTC; visible for ${dur(e.duration_s)} (${e.snapshots} snapshots).</p>
+ <pre>${esc(JSON.stringify(e.evidence,null,2))}</pre>`;
+}
+$("board").addEventListener("click",ev=>{const r=ev.target.closest(".row");if(r)show(+r.dataset.id)});
+$("board").addEventListener("keydown",ev=>{const r=ev.target.closest(".row");if(r&&(ev.key==="Enter"||ev.key===" ")){ev.preventDefault();show(+r.dataset.id)}});
+["fsev","frule","fq"].forEach(i=>$(i).addEventListener("input",draw));
+draw();
+</script></body></html>

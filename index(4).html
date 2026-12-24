@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed quality replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><h1>Feed quality replay</h1>
+<p class="sub" id="sub"></p></header>
+<main>
+<section><div class="kpis" id="kpis"></div></section>
+<section><h2>Contradictions per snapshot</h2><div class="pulse" id="pulse"></div><div class="axis" id="axis"></div></section>
+<section><h2>Episodes</h2>
+<div class="filters">
+<select id="fsev" aria-label="Severity"><option value="0">All severities</option><option value="3">High</option><option value="2">Medium and up</option><option value="1">Low and up</option></select>
+<select id="frule" aria-label="Rule"><option value="">All rules</option></select>
+<input id="fq" type="search" placeholder="Filter by route, trip, stop or alert id" size="34" aria-label="Search"></div>
+<div class="board" id="board"></div>
+<div class="axis axis-timeline" id="axis2"></div></section>
+<section id="detail"><h2>Selected episode</h2><div class="empty">Select an episode to see what the feeds said.</div></section>
+<section><h2>What each rule checks</h2><ul class="rules" id="rules"></ul></section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>
